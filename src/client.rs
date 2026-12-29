@@ -318,7 +318,7 @@ mod tests {
     use iroh::{Endpoint, SecretKey};
     use std::net::{Ipv4Addr, SocketAddr};
     use std::time::{Duration, Instant};
-    use tokio::io::{AsyncReadExt, AsyncWriteExt, duplex};
+    use tokio::io::{AsyncReadExt, AsyncWriteExt, BufWriter, duplex};
     use tokio::net::{TcpListener, TcpStream, UdpSocket};
     use tokio::sync::oneshot;
     use tokio::task::JoinSet;
@@ -505,18 +505,22 @@ mod tests {
         let mapping: Mapping = "-:22".replace("22", &remote_port.to_string()).parse()?;
         let (mut input_writer, input_reader) = duplex(64);
         let (output_writer, mut output_reader) = duplex(64);
-        let stdio = StdioHandles::from_parts(input_reader, output_writer);
+        // The process stdout is buffered as well.
+        let stdio = StdioHandles::from_parts(input_reader, BufWriter::new(output_writer));
 
         let client_task = tokio::spawn(async move {
             run_connection_with_stdio(conn, vec![mapping], Some(stdio)).await
         });
 
         input_writer.write_all(b"stdio-test").await?;
+        let mut reply = [0u8; 10];
+        timeout(Duration::from_secs(5), output_reader.read_exact(&mut reply)).await??;
+        assert_eq!(&reply, b"stdio-test");
         drop(input_writer);
 
-        let mut output = Vec::new();
-        output_reader.read_to_end(&mut output).await?;
-        assert_eq!(output, b"stdio-test");
+        let mut rest = Vec::new();
+        output_reader.read_to_end(&mut rest).await?;
+        assert!(rest.is_empty());
         client_task.await??;
 
         client_endpoint.close().await;

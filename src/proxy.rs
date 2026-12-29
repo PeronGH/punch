@@ -26,7 +26,11 @@ where
         let mut buf = [0u8; 8192];
         loop {
             match recv.read(&mut buf).await? {
-                Some(n) => local_write.write_all(&buf[..n]).await?,
+                Some(n) => {
+                    local_write.write_all(&buf[..n]).await?;
+                    // The process stdout holds back data without a newline until it is flushed.
+                    local_write.flush().await?;
+                }
                 None => {
                     local_write.shutdown().await?;
                     break;
