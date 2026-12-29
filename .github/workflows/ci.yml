@@ -43,12 +43,6 @@ jobs:
           - runner: ubuntu-22.04-arm
             name: linux-arm64
             target: aarch64-unknown-linux-gnu
-          - runner: macos-26
-            name: darwin-amd64
-            target: x86_64-apple-darwin
-          - runner: macos-26
-            name: darwin-arm64
-            target: aarch64-apple-darwin
           - runner: windows-latest
             name: windows-amd64
             target: x86_64-pc-windows-msvc
@@ -85,8 +79,34 @@ jobs:
           name: release-${{ matrix.name }}
           path: dist/*
 
+  build-darwin:
+    needs: test
+    if: github.event_name == 'push'
+    # Cross-compiled because macOS runners are often unavailable.
+    runs-on: ubuntu-latest
+    container: ghcr.io/rust-cross/cargo-zigbuild:0.25.1
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+
+      - name: Build release binaries
+        run: cargo zigbuild --locked --release --target x86_64-apple-darwin --target aarch64-apple-darwin
+
+      - name: Package artifacts
+        run: |
+          mkdir dist
+          cp target/x86_64-apple-darwin/release/punch dist/punch-darwin-amd64
+          cp target/aarch64-apple-darwin/release/punch dist/punch-darwin-arm64
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-darwin
+          path: dist/*
+
   release:
-    needs: build
+    needs: [build, build-darwin]
     runs-on: ubuntu-slim
 
     permissions:
