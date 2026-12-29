@@ -3,7 +3,6 @@ use iroh::SecretKey;
 use std::fs;
 use std::fs::OpenOptions;
 use std::io::Write;
-use std::os::unix::fs::OpenOptionsExt;
 use std::path::PathBuf;
 
 const KEY_PATH: &str = ".local/share/punch/secret.key";
@@ -33,10 +32,12 @@ pub fn load_or_generate() -> Result<SecretKey> {
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent).context("failed to create key directory")?;
         }
-        let mut f = OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .mode(0o600)
+        let mut options = OpenOptions::new();
+        options.write(true).create_new(true);
+        // On Windows, files in the user profile are already private to the user.
+        #[cfg(unix)]
+        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+        let mut f = options
             .open(&path)
             .context("failed to create secret key file")?;
         f.write_all(&key.to_bytes())

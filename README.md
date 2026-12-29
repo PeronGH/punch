@@ -16,8 +16,7 @@ One side runs `punch out` to expose local services. The other side runs `punch i
 cargo build --release
 ```
 
-Download the latest prebuilt binaries for Linux amd64, Linux arm64, and macOS arm64 from the latest GitHub release:
-https://github.com/PeronGH/punch/releases/latest
+Or install a prebuilt binary with `brew install PeronGH/tap/punch`, with [winget](https://github.com/PeronGH/homebrew-tap#readme), or from the [latest release](https://github.com/PeronGH/punch/releases/latest).
 
 ## Identity
 

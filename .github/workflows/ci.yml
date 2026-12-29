@@ -30,3 +30,97 @@ jobs:
 
       - name: Run tests
         run: cargo test
+
+  build:
+    needs: test
+    if: github.event_name == 'push'
+    strategy:
+      matrix:
+        include:
+          - runner: ubuntu-22.04
+            name: linux-amd64
+            target: x86_64-unknown-linux-gnu
+          - runner: ubuntu-22.04-arm
+            name: linux-arm64
+            target: aarch64-unknown-linux-gnu
+          - runner: macos-26
+            name: darwin-amd64
+            target: x86_64-apple-darwin
+          - runner: macos-26
+            name: darwin-arm64
+            target: aarch64-apple-darwin
+          - runner: windows-latest
+            name: windows-amd64
+            target: x86_64-pc-windows-msvc
+            extension: .exe
+          - runner: windows-11-arm
+            name: windows-arm64
+            target: aarch64-pc-windows-msvc
+            extension: .exe
+
+    runs-on: ${{ matrix.runner }}
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: Build release binary
+        run: cargo build --locked --release --target ${{ matrix.target }}
+
+      - name: Package artifact
+        shell: bash
+        run: |
+          mkdir dist
+          cp "target/${{ matrix.target }}/release/punch${{ matrix.extension }}" \
+            "dist/punch-${{ matrix.name }}${{ matrix.extension }}"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-${{ matrix.name }}
+          path: dist/*
+
+  release:
+    needs: build
+    runs-on: ubuntu-slim
+
+    permissions:
+      contents: write
+
+    env:
+      # Grows with every push. It restarts if this file is renamed.
+      VERSION: v0.${{ github.run_number }}.0
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+
+      - name: Download artifacts
+        uses: actions/download-artifact@v8
+        with:
+          pattern: release-*
+          merge-multiple: true
+          path: dist
+
+      - name: Run E2E smoke test
+        env:
+          PUNCH_BIN: dist/punch-linux-amd64
+        run: |
+          chmod +x "$PUNCH_BIN"
+          ./scripts/smoke-e2e.sh
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$VERSION" dist/* --target "$GITHUB_SHA" --generate-notes
+
+      - name: Update tap
+        uses: PeronGH/homebrew-tap@main
+        with:
+          package: punch
+          deploy-key: ${{ secrets.TAP_DEPLOY_KEY }}
